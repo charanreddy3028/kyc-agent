@@ -101,6 +101,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
           case 'join_session':
             sessionId = message.sessionId;
             
+            if (!sessionId || typeof sessionId !== 'string') {
+              ws.send(JSON.stringify({
+                type: 'error',
+                message: 'Invalid session ID'
+              }));
+              ws.close();
+              return;
+            }
+            
             // Verify session exists
             const session = await storage.getSession(sessionId);
             if (!session) {

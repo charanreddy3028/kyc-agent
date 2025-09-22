@@ -1,0 +1,202 @@
+Here’s a polished and corrected version of your PRD based on your description and the context about the deployable link, screen-sharing, 10-second context window, and LLM processing:
+
+---
+
+# Product Requirements Document (PRD)
+
+**Project Title:** Automated KYC Guidance Platform (“KYC Agent”)
+**Version:** v1.0
+**Date:** 22-Sep-2025
+**Status:** Draft
+**Owner:** PRE Team Lead / Sales Operations Manager
+
+---
+
+## 1. Executive Summary
+
+The **KYC Agent** is an AI-powered, interactive assistant that learners can join via a secure link (like Google Meet or AI Studio sessions) to get real-time guidance while completing their KYC forms.
+
+Key functionality:
+
+* Learners join via a **deployable session link**.
+* Learners can **share their screen**, either full-screen or a specific window.
+* A **10-second context window** captures recent screen activity before any learner question.
+* Learners ask questions via **voice or text**, which the agent records and sends to an LLM.
+* The agent **responds with text explanations**.
+* **Escalation to PRE** occurs if unresolved, including screen context and transcript.
+
+**North Star Metric:** ≥ 90% of learners resolve questions without PRE involvement.
+
+---
+
+## 2. Why Are We Building This?
+
+**Problem Statement:**
+
+* Manual KYC guidance is repetitive and bandwidth-heavy.
+* Learners often get stuck and require PRE calls.
+* PREs spend \~400 hours/month on screen walkthroughs instead of revenue-generating work.
+
+**Opportunity:**
+
+* AI can act as a **first-level explainer**, reducing PRE workload.
+* Provide **real-time screen-sharing + voice/text assistance**, like an “always-available PRE”.
+* Improve learner independence while freeing PRE capacity for sales support.
+
+---
+
+## 3. What Are We Building?
+
+**One-Liner:**
+An AI screen-sharing voice agent (Google AI Studio-style) that answers learner questions about KYC fields in real time.
+
+**Features:**
+
+| Priority     | Feature                                                                                    |
+| ------------ | ------------------------------------------------------------------------------------------ |
+| Must         | Secure session link, Screen sharing, Voice Q\&A, Real-time text transcript, PRE escalation |
+| Should       | Error spotting on common form issues, Live progress tracker                                |
+| Nice-to-Have | Analytics dashboard, AI summaries for PREs                                                 |
+
+**Personas:**
+
+* **Learners / Parents:** Need clarity on KYC fields and documents.
+* **PREs / BDAs:** Want AI to handle first-level questions; step in only when escalated.
+
+---
+
+## 4. How Will It Work?
+
+**Flow:**
+
+1. Learner receives a **session link**.
+2. Learner shares their KYC screen in the session.
+3. Learner asks a question → **Agent captures recent 10-sec context**, records audio/video, sends to LLM.
+4. LLM responds with **text explanation**.
+5. Agent highlights invalid entries (PAN, Aadhaar) and suggests corrections.
+6. If unresolved → **escalate to PRE** with transcript and screen snapshot.
+
+**Components:**
+
+* **Frontend:** Web UI replicating Google AI Studio Stream (voice/text stream, transcript, screen share).
+* **Backend:** Node.js/Express, WebSockets, session handling.
+* **Voice Agent:** AI/LLM integration for live processing.
+* **Escalation Engine:** Captures logs/screenshots → notifies PRE.
+
+---
+
+## 5. MVP Scope
+
+**In Scope (Phase 1):**
+
+* Secure link session joining
+* Screen sharing (full or window)
+* Voice Q\&A with transcript
+* 10-second context capture
+* Basic error spotting (PAN, Aadhaar format)
+* PRE escalation
+
+**Out of Scope (Phase 1):**
+
+* Direct KYC portal integration
+* Loan/EMI processing
+* Automated backend updates
+
+---
+
+## 6. MVP Code Snippets (Example)
+
+```javascript
+// WebSocket stream for agent transcript
+ws.on("message", (msg) => {
+  const { learnerId, transcript } = JSON.parse(msg);
+  broadcastToSession(learnerId, { type: "agentTranscript", transcript });
+});
+```
+
+---
+
+## 7. User Journey
+
+**Happy Path:**
+
+1. Learner joins via secure link.
+2. Shares screen; agent starts explaining fields.
+3. Learner asks a question → agent responds via text.
+4. Learner completes KYC form; agent validates inputs.
+
+**Escalation Path:**
+
+* After 2 failed corrections or unanswered queries → PRE notified with context and transcript.
+
+---
+
+## 8. Edge Cases
+
+* Screen share not enabled
+* Device/browser not supported
+* Network drop mid-session
+* Agent misinterprets question
+
+---
+
+## 9. Non-Functional Requirements
+
+* **Performance:** Voice response < 2 sec
+* **Security:** No data stored beyond session; screen-share encrypted
+* **Accessibility:** Voice + text fallback
+* **Scale:** 500 concurrent sessions
+
+---
+
+## 10. Acceptance Criteria
+
+* Learner asks a field question → agent responds within 2 sec
+* Agent flags invalid PAN → learner corrected before submit
+* PRE receives escalation notification with transcript + screen snapshot
+
+---
+
+## 11. Timeline & Milestones
+
+| Milestone                        | Date        | Owner      |
+| -------------------------------- | ----------- | ---------- |
+| Prototype (session join + voice) | 29-Sep-2025 | Dev Team   |
+| Screen share + Q\&A agent        | 20-Oct-2025 | Tech Team  |
+| Escalation integration           | 05-Nov-2025 | PRE Ops    |
+| Pilot rollout                    | 01-Dec-2025 | QA + Sales |
+
+---
+
+## 12. Stakeholders
+
+* **Owner:** PRE Team Lead
+* **Sponsor:** Sales Head
+* **Engineering:** Backend + Frontend
+* **QA:** PRE test group
+* **End Users:** Learners, Parents
+
+---
+
+## 13. Risks & Mitigations
+
+| Risk                               | Impact | Mitigation                           |
+| ---------------------------------- | ------ | ------------------------------------ |
+| Learners don’t enable screen share | High   | Provide Q\&A without screen fallback |
+| Voice recognition errors           | Medium | Text chat fallback                   |
+| PREs not trusting AI answers       | Medium | Shadow mode before full rollout      |
+| Browser incompatibility            | Medium | Chrome-first rollout                 |
+
+---
+
+## 14. References
+
+* BRD: Automated KYC Guidance Platform v1.0
+* Google AI Studio Stream reference design
+* Salesforce CRM context (not integrated in MVP)
+
+---
+
+I can also create a **diagram of the learner-agent-PRE flow** showing the 10-sec context capture and escalation if you want—it makes the PRD much clearer for stakeholders.
+
+Do you want me to add that diagram?

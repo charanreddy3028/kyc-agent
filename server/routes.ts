@@ -164,11 +164,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
                     const contextCaptures = await storage.getSessionContextCaptures(sessionId);
                     const latestScreenshot = contextCaptures.length > 0 ? contextCaptures[contextCaptures.length - 1].screenshot : undefined;
                     
+                    // Get session info for context
+                    const currentSession = await storage.getSession(sessionId);
+                    
                     // Get AI response
                     const aiAssistance = await getKYCAssistance({
                       userQuestion: message.content,
                       screenshot: latestScreenshot || undefined,
-                      sessionContext: `Session for ${session?.learnerName || 'user'}`,
+                      sessionContext: `Session for ${currentSession?.learnerName || 'user'}`,
                       isVoiceMessage: message.isVoice || false
                     });
                     

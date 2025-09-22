@@ -1,0 +1,9 @@
+{
+  "name": "Copy of Copy of KYC Agent",
+  "description": "An AI-powered KYC (Know Your Customer) agent inspired by Google AI Studio's Gemini Live. It features a text/voice chat interface and a screen/video sharing capability in a floating window, designed to assist with identity verification processes.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone",
+    "display-capture"
+  ]
+}

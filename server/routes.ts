@@ -4,6 +4,7 @@ import { WebSocketServer, WebSocket } from "ws";
 import { storage } from "./storage";
 import { insertSessionSchema, insertMessageSchema, insertContextCaptureSchema } from "@shared/schema";
 import { randomUUID } from "crypto";
+import { getKYCAssistance } from "./ai-service";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Create session endpoint
@@ -155,22 +156,56 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 message: storedMessage
               });
 
-              // Simulate AI response (in real implementation, this would call OpenAI)
+              // Get AI assistance response
               setTimeout(async () => {
                 if (sessionId && typeof sessionId === 'string') {
-                  const aiResponse = insertMessageSchema.parse({
-                    sessionId: sessionId,
-                    type: 'agent',
-                    content: `I understand your question about "${message.content}". Let me help you with that based on what I can see on your screen.`,
-                    isVoice: false,
-                  });
-                  
-                  const aiMessage = await storage.createMessage(aiResponse);
-                  
-                  broadcastToSession(sessionId, {
-                    type: 'new_message',
-                    message: aiMessage
-                  });
+                  try {
+                    // Get the latest screenshot for context
+                    const contextCaptures = await storage.getSessionContextCaptures(sessionId);
+                    const latestScreenshot = contextCaptures.length > 0 ? contextCaptures[contextCaptures.length - 1].screenshot : undefined;
+                    
+                    // Get AI response
+                    const aiAssistance = await getKYCAssistance({
+                      userQuestion: message.content,
+                      screenshot: latestScreenshot || undefined,
+                      sessionContext: `Session for ${session?.learnerName || 'user'}`,
+                      isVoiceMessage: message.isVoice || false
+                    });
+                    
+                    const aiResponse = insertMessageSchema.parse({
+                      sessionId: sessionId,
+                      type: 'agent',
+                      content: aiAssistance.message,
+                      isVoice: false,
+                    });
+                    
+                    const aiMessage = await storage.createMessage(aiResponse);
+                    
+                    broadcastToSession(sessionId, {
+                      type: 'new_message',
+                      message: aiMessage,
+                      suggestions: aiAssistance.suggestions,
+                      fieldValidation: aiAssistance.fieldValidation
+                    });
+                    
+                  } catch (error) {
+                    console.error('AI service error:', error);
+                    
+                    // Fallback response
+                    const fallbackResponse = insertMessageSchema.parse({
+                      sessionId: sessionId,
+                      type: 'agent',
+                      content: `I understand your question about "${message.content}". I'm experiencing some technical difficulties, but I'm here to help with your KYC form. Please try asking again, or consider escalating to a PRE specialist if you need immediate assistance.`,
+                      isVoice: false,
+                    });
+                    
+                    const fallbackMessage = await storage.createMessage(fallbackResponse);
+                    
+                    broadcastToSession(sessionId, {
+                      type: 'new_message',
+                      message: fallbackMessage
+                    });
+                  }
                 }
               }, 1000);
             }

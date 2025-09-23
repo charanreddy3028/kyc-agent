@@ -1,111 +1,155 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+// src/hooks/useSpeechRecognition.ts
+import { useCallback, useEffect, useRef, useState } from 'react';
 
-// Attempt to get the SpeechRecognition object, which is prefixed in some browsers.
-// FIX: Cast window to `any` to access vendor-prefixed properties not in standard TS types.
-const SpeechRecognition =
-  (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+type Options = {
+  language?: string;               // e.g., 'en-US', 'hi-IN'
+  onSpeechStart?: () => void;      // barge-in hook (cancel TTS)
+  autoRestart?: boolean;           // for conversation mode
+};
 
-const browserSupportsSpeechRecognition = !!SpeechRecognition;
+type SpeechState = {
+  isListening: boolean;
+  partialTranscript: string;       // interim transcript
+  finalTranscript: string;         // latest final chunk
+  error: string | null;
+  browserSupportsSpeechRecognition: boolean;
+  startListening: () => void;
+  stopListening: () => void;
+};
 
-export const useSpeechRecognition = ({ onSpeechStart, language = 'en-US' }: { onSpeechStart?: () => void; language?: string } = {}) => {
-  const [isListening, setIsListening] = useState(false);
-  const [transcript, setTranscript] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  // FIX: Use `any` for the ref type. The `SpeechRecognition` constant above is a value, not a type,
-  // causing a name collision. `any` is a pragmatic fix for this non-standard API.
+export const useSpeechRecognition = ({
+  language = 'en-US',
+  onSpeechStart,
+  autoRestart = false,
+}: Options = {}): SpeechState => {
+  const SpeechRecognition: any =
+    (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+
+  const supports = !!SpeechRecognition;
+
   const recognitionRef = useRef<any | null>(null);
+  const [isListening, setIsListening] = useState(false);
+  const [partialTranscript, setPartialTranscript] = useState('');
+  const [finalTranscript, setFinalTranscript] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const pendingRestartRef = useRef(false);
+  const firstResultHeardRef = useRef(false);
 
+  // create instance lazily
+  const ensureRecognition = useCallback(() => {
+    if (!supports) return null;
+    if (!recognitionRef.current) {
+      const r = new SpeechRecognition();
+      r.continuous = true;            // stay open for conversational mode
+      r.interimResults = true;        // get partials
+      r.maxAlternatives = 1;
+      recognitionRef.current = r;
+    }
+    return recognitionRef.current;
+  }, [supports]);
+
+  // Apply language updates
   useEffect(() => {
-    if (!browserSupportsSpeechRecognition) {
-      console.warn("Speech recognition not supported by this browser.");
-      return;
-    }
-
-    // Stop any existing recognition instance before creating a new one
-    if (recognitionRef.current) {
-        recognitionRef.current.stop();
-    }
-
-    const recognition = new SpeechRecognition();
-    recognition.continuous = false; // Stop listening automatically after a pause in speech.
-    recognition.interimResults = true; // Get results as they are recognized
-    recognition.lang = language;
-
-    recognition.onresult = (event: any) => {
-      // Combine all results from this event into one transcript.
-      // With continuous=false, we get everything for a single utterance at once.
-      const fullTranscript = Array.from(event.results)
-        .map((result: any) => result[0].transcript)
-        .join('');
-      
-      if (fullTranscript) {
-          setTranscript(fullTranscript);
-      }
-    };
-    
-    recognition.onaudiostart = () => {
-      if (onSpeechStart) {
-        onSpeechStart();
-      }
-    };
-
-    recognition.onend = () => {
-      setIsListening(false);
-    };
-
-    recognition.onerror = (event: any) => {
-        if (event.error === 'no-speech') {
-          console.warn('Speech recognition: no speech detected.');
-        } else {
-          console.error("Speech recognition error:", event.error);
-        }
-        setError(event.error);
-        setIsListening(false);
-    };
-
-    recognitionRef.current = recognition;
-
-    // Cleanup function
-    return () => {
-      recognitionRef.current?.stop();
-    };
-  }, [onSpeechStart, language]);
+    const r = ensureRecognition();
+    if (r) r.lang = language;
+  }, [language, ensureRecognition]);
 
   const startListening = useCallback(() => {
-    if (recognitionRef.current && !isListening) {
-      setTranscript(''); // Reset transcript
-      setError(null);
-      try {
-        recognitionRef.current.start();
-        setIsListening(true);
-      } catch (err) {
-        // This error can be thrown if recognition is already starting, which can happen
-        // with rapid retries in conversation mode. We'll catch it to prevent a crash.
-        if (err instanceof DOMException && err.name === 'InvalidStateError') {
-          console.warn('Speech recognition start called in an invalid state.');
-          // This is a transient error, so we don't need to show a message to the user.
-        } else {
-          console.error("Speech recognition could not be started:", err);
-          setError('start-failed');
-          setIsListening(false);
-        }
-      }
-    }
-  }, [isListening]);
+    if (!supports) return;
+    const r = ensureRecognition();
+    if (!r) return;
 
-  const stopListening = useCallback(() => {
-    if (recognitionRef.current && isListening) {
-      recognitionRef.current.stop();
+    try {
+      setError(null);
+      setIsListening(true);
+      setPartialTranscript('');
+      setFinalTranscript('');
+      firstResultHeardRef.current = false;
+
+      // Wire events fresh each start to avoid duplicated handlers
+      r.onstart = () => {
+        // notify TTS to cancel → barge-in
+        onSpeechStart?.();
+      };
+      r.onresult = (ev: any) => {
+        let interim = '';
+        let final = '';
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          const res = ev.results[i];
+          if (res.isFinal) final += res[0].transcript;
+          else interim += res[0].transcript;
+        }
+        if (!firstResultHeardRef.current && (interim || final)) {
+          firstResultHeardRef.current = true;
+        }
+        if (interim) setPartialTranscript(interim);
+        if (final) {
+          // push only the latest final chunk (caller decides how to use it)
+          setFinalTranscript(final.trim());
+          setPartialTranscript('');
+        }
+      };
+      r.onerror = (ev: any) => {
+        const name = ev.error || 'unknown';
+        setError(name);
+        setIsListening(false);
+
+        // no-speech & network hiccups → restart if in auto mode
+        if (autoRestart && (name === 'no-speech' || name === 'network' || name === 'aborted')) {
+          pendingRestartRef.current = true;
+          setTimeout(() => {
+            pendingRestartRef.current = false;
+            startListening();
+          }, 200); // quick re-arm for “always on” feel
+        }
+      };
+      r.onend = () => {
+        setIsListening(false);
+        if (autoRestart && !pendingRestartRef.current) {
+          // If the user didn’t say anything but wants conversation mode, keep re-listening
+          setTimeout(() => {
+            if (!isListening) startListening();
+          }, 150);
+        }
+      };
+
+      r.start();
+    } catch (e: any) {
+      setError(e?.name || 'start-failed');
       setIsListening(false);
     }
-  }, [isListening]);
+  }, [supports, ensureRecognition, autoRestart, isListening, onSpeechStart]);
+
+  const stopListening = useCallback(() => {
+    const r = recognitionRef.current;
+    if (r) {
+      try {
+        r.onresult = null;
+        r.onend = null;
+        r.onerror = null;
+        r.onstart = null;
+        r.stop();
+      } catch {}
+    }
+    setIsListening(false);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      const r = recognitionRef.current;
+      if (r) {
+        try { r.stop(); } catch {}
+      }
+    };
+  }, []);
 
   return {
     isListening,
-    transcript,
+    partialTranscript,
+    finalTranscript,
     error,
+    browserSupportsSpeechRecognition: supports,
     startListening,
     stopListening,
-    browserSupportsSpeechRecognition,
   };
 };

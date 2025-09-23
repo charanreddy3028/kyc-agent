@@ -12,8 +12,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onStartTalk, onStartVi
   return (
     <div className="flex flex-col items-center justify-center text-center max-w-2xl mx-auto">
       <div className="mb-8">
-        <h1 className="text-5xl md:text-6xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-500">
-          KYC Agent
+        <h1 className="text-5xl md:text-6xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-green-500">
+          Nxtwave Smart KYC Assistant
         </h1>
         <p className="mt-4 text-lg text-gray-400">
           Your AI-powered assistant for seamless identity verification.

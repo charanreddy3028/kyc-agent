@@ -1,4 +1,4 @@
-
+// src/hooks/useWebRTC.ts
 import { useState, useCallback, useRef } from 'react';
 
 type StreamType = 'VIDEO' | 'SCREEN_SHARE' | null;
@@ -8,6 +8,13 @@ export const useWebRTC = () => {
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [activeStreamType, setActiveStreamType] = useState<StreamType>(null);
   const streamRef = useRef<MediaStream | null>(null);
+
+  const attachEndHandlers = (mediaStream: MediaStream) => {
+    mediaStream.getTracks().forEach(track => {
+      track.onended = () => stopStream();
+    });
+    (mediaStream as any).oninactive = () => stopStream();
+  };
 
   const stopStream = useCallback(() => {
     if (streamRef.current) {
@@ -22,15 +29,14 @@ export const useWebRTC = () => {
     stopStream();
     try {
       const mediaStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      attachEndHandlers(mediaStream);
       streamRef.current = mediaStream;
       setStream(mediaStream);
       setActiveStreamType('VIDEO');
       return { success: true };
-    } catch (err) {
+    } catch (err: any) {
       console.error("Error accessing camera:", err);
-      if (err instanceof DOMException && err.name === 'NotAllowedError') {
-        return { success: false, error: 'permission-denied' };
-      }
+      if (err?.name === 'NotAllowedError') return { success: false, error: 'permission-denied' };
       return { success: false, error: 'generic' };
     }
   }, [stopStream]);
@@ -38,16 +44,15 @@ export const useWebRTC = () => {
   const startScreenShareStream = useCallback(async (): Promise<StreamResult> => {
     stopStream();
     try {
-      const mediaStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+      const mediaStream = await (navigator.mediaDevices as any).getDisplayMedia({ video: true, audio: true });
+      attachEndHandlers(mediaStream);
       streamRef.current = mediaStream;
       setStream(mediaStream);
       setActiveStreamType('SCREEN_SHARE');
       return { success: true };
-    } catch (err) {
+    } catch (err: any) {
       console.error("Error accessing screen share:", err);
-      if (err instanceof DOMException && err.name === 'NotAllowedError') {
-        return { success: false, error: 'permission-denied' };
-      }
+      if (err?.name === 'NotAllowedError') return { success: false, error: 'permission-denied' };
       return { success: false, error: 'generic' };
     }
   }, [stopStream]);

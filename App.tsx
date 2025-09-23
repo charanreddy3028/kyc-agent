@@ -6,7 +6,7 @@ import { FloatingWindow } from './components/FloatingWindow';
 import { SessionSummaryModal } from './components/SessionSummaryModal';
 import { useWebRTC } from './hooks/useWebRTC';
 import { useTextToSpeech } from './hooks/useTextToSpeech';
-import { parseDataUrl, generateSummaryForHistory } from './services/geminiService';
+import { generateSummaryForHistory, parseDataUrl} from './services/geminiService';
 import { getAgentResponse, PERSONA_MAP } from './services/voiceAgentService';
 import type { AppMode, ChatMessage, KycMode, GroundingChunk, AgentResponse, SessionState, Persona } from './types';
 import { MessageAuthor, AvatarState } from './types';

@@ -9,8 +9,7 @@ type Options = {
 
 type SpeechState = {
   isListening: boolean;
-  partialTranscript: string;       // interim transcript
-  finalTranscript: string;         // latest final chunk
+  transcript: string;              // latest final transcript
   error: string | null;
   browserSupportsSpeechRecognition: boolean;
   startListening: () => void;
@@ -29,26 +28,23 @@ export const useSpeechRecognition = ({
 
   const recognitionRef = useRef<any | null>(null);
   const [isListening, setIsListening] = useState(false);
-  const [partialTranscript, setPartialTranscript] = useState('');
-  const [finalTranscript, setFinalTranscript] = useState('');
+  const [transcript, setTranscript] = useState('');
   const [error, setError] = useState<string | null>(null);
   const pendingRestartRef = useRef(false);
-  const firstResultHeardRef = useRef(false);
 
-  // create instance lazily
   const ensureRecognition = useCallback(() => {
     if (!supports) return null;
     if (!recognitionRef.current) {
       const r = new SpeechRecognition();
-      r.continuous = true;            // stay open for conversational mode
-      r.interimResults = true;        // get partials
+      r.continuous = true;
+      r.interimResults = true;
       r.maxAlternatives = 1;
       recognitionRef.current = r;
     }
     return recognitionRef.current;
   }, [supports]);
 
-  // Apply language updates
+  // Update language dynamically
   useEffect(() => {
     const r = ensureRecognition();
     if (r) r.lang = language;
@@ -61,55 +57,52 @@ export const useSpeechRecognition = ({
 
     try {
       setError(null);
-      setIsListening(true);
-      setPartialTranscript('');
-      setFinalTranscript('');
-      firstResultHeardRef.current = false;
+      setTranscript('');
 
-      // Wire events fresh each start to avoid duplicated handlers
+      // Rebind events fresh
       r.onstart = () => {
-        // notify TTS to cancel → barge-in
-        onSpeechStart?.();
+        setIsListening(true);
+        onSpeechStart?.(); // cancel TTS immediately if user starts speaking
       };
+
       r.onresult = (ev: any) => {
-        let interim = '';
-        let final = '';
+        let finalChunk = '';
         for (let i = ev.resultIndex; i < ev.results.length; i++) {
           const res = ev.results[i];
-          if (res.isFinal) final += res[0].transcript;
-          else interim += res[0].transcript;
+          if (res.isFinal) {
+            const txt = res[0].transcript.trim();
+            // Ignore noise / junk
+            if (txt.length > 2) finalChunk += txt + ' ';
+          }
         }
-        if (!firstResultHeardRef.current && (interim || final)) {
-          firstResultHeardRef.current = true;
-        }
-        if (interim) setPartialTranscript(interim);
-        if (final) {
-          // push only the latest final chunk (caller decides how to use it)
-          setFinalTranscript(final.trim());
-          setPartialTranscript('');
+        if (finalChunk) {
+          setTranscript(finalChunk.trim());
         }
       };
+
       r.onerror = (ev: any) => {
         const name = ev.error || 'unknown';
         setError(name);
         setIsListening(false);
 
-        // no-speech & network hiccups → restart if in auto mode
-        if (autoRestart && (name === 'no-speech' || name === 'network' || name === 'aborted')) {
+        if (
+          autoRestart &&
+          (name === 'no-speech' || name === 'network' || name === 'aborted')
+        ) {
           pendingRestartRef.current = true;
           setTimeout(() => {
             pendingRestartRef.current = false;
             startListening();
-          }, 200); // quick re-arm for “always on” feel
+          }, 250);
         }
       };
+
       r.onend = () => {
         setIsListening(false);
         if (autoRestart && !pendingRestartRef.current) {
-          // If the user didn’t say anything but wants conversation mode, keep re-listening
           setTimeout(() => {
             if (!isListening) startListening();
-          }, 150);
+          }, 300);
         }
       };
 
@@ -138,15 +131,16 @@ export const useSpeechRecognition = ({
     return () => {
       const r = recognitionRef.current;
       if (r) {
-        try { r.stop(); } catch {}
+        try {
+          r.stop();
+        } catch {}
       }
     };
   }, []);
 
   return {
     isListening,
-    partialTranscript,
-    finalTranscript,
+    transcript,
     error,
     browserSupportsSpeechRecognition: supports,
     startListening,
